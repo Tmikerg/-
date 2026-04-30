@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>基于机器学习的心率失常分析</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        .chart-container {
+            width: 100%;
+            height: 400px;
+            margin: 20px 0;
+        }
+        .chart-row {
+            display: flex;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        .chart-half {
+            flex: 1;
+            height: 300px;
+        }
+        .controls {
+            margin: 20px 0;
+            text-align: center;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 0 10px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin: 20px 0;
+            padding: 15px;
+            background-color: #f0f0f0;
+            border-radius: 4px;
+        }
+        .result h3 {
+            margin-top: 0;
+        }
+        .report {
+            margin: 20px 0;
+            padding: 15px;
+            background-color: #f9f9f9;
+            border-radius: 4px;
+            border-left: 4px solid #4CAF50;
+        }
+        .report h3 {
+            margin-top: 0;
+        }
+        .report-content {
+            margin-top: 10px;
+        }
+        .report-item {
+            margin: 10px 0;
+            padding: 10px;
+            background-color: white;
+            border-radius: 4px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .report-item h4 {
+            margin-top: 0;
+            color: #333;
+        }
+        .tab-container {
+            margin: 20px 0;
+        }
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid #ddd;
+            margin-bottom: 20px;
+        }
+        .tab-btn {
+            padding: 10px 20px;
+            background-color: #f5f5f5;
+            border: none;
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+            font-size: 16px;
+            margin-right: 5px;
+        }
+        .tab-btn:hover {
+            background-color: #e0e0e0;
+        }
+        .tab-btn.active {
+            background-color: white;
+            border-bottom-color: #4CAF50;
+            font-weight: bold;
+        }
+        .tab-content {
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-top: none;
+            border-radius: 0 0 4px 4px;
+        }
+        .stats-container {
+            display: flex;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        .stat-card {
+            flex: 1;
+            padding: 15px;
+            background-color: #e8f5e8;
+            border-radius: 4px;
+            text-align: center;
+        }
+        .stat-card h4 {
+            margin-top: 0;
+            color: #333;
+        }
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #4CAF50;
+        }
+        .loading {
+            color: #666;
+            font-style: italic;
+        }
+        .error {
+            color: #f44336;
+        }
+        .success {
+            color: #4CAF50;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>基于机器学习的心率失常分析</h1>
+
+        <div class="controls">
+            <button onclick="generateSampleECG()">生成示例ECG</button>
+            <button onclick="analyzeECG()">分析心率</button>
+            <button onclick="loadHistory()">查看历史</button>
+            <input type="file" id="ecgFile" accept=".dat,.csv" style="margin-left: 10px;">
+            <button onclick="uploadFile()">上传文件</button>
+        </div>
+
+        <div class="tab-container">
+            <div class="tabs">
+                <button class="tab-btn active" data-tab="ecg-analysis" onclick="switchTab(this)">ECG分析</button>
+                <button class="tab-btn" data-tab="history" onclick="switchTab(this)">历史记录</button>
+                <button class="tab-btn" data-tab="trends" onclick="switchTab(this)">趋势分析</button>
+            </div>
+
+            <div class="tab-content" id="ecg-analysis">
+                <div class="chart-container" id="ecgChart"></div>
+
+                <div class="result" id="beatTypeDisplay" style="margin-top: 10px; display: flex; gap: 20px;">
+                    <div style="flex: 1;">
+                        <h4>生成的心率类型</h4>
+                        <p id="beatTypeText">点击"生成示例ECG"按钮生成信号</p>
+                    </div>
+                    <div style="flex: 1;">
+                        <h4>预测的心率类型</h4>
+                        <p id="predictionTypeText">点击"分析ECG信号"按钮进行分析</p>
+                    </div>
+                </div>
+
+                <div class="stats-container" id="statsContainer" style="display: none;">
+                    <div class="stat-card">
+                        <h4>心率</h4>
+                        <div class="stat-value" id="heartRate">--</div>
+                    </div>
+                    <div class="stat-card">
+                        <h4>QRS宽度</h4>
+                        <div class="stat-value" id="qrsWidth">--</div>
+                    </div>
+                    <div class="stat-card">
+                        <h4>RR间期</h4>
+                        <div class="stat-value" id="rrInterval">--</div>
+                    </div>
+                    <div class="stat-card">
+                        <h4>心拍类型</h4>
+                        <div class="stat-value" id="beatType">--</div>
+                    </div>
+                </div>
+
+                <div class="result" id="result">
+                    <h3>分析结果</h3>
+                    <p id="resultText">点击"分析心率"按钮开始分析</p>
+                </div>
+
+                <div class="report" id="report" style="display: none;">
+                    <h3>综合报告</h3>
+                    <div id="reportContent"></div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="history" style="display: none;">
+                <h3>心电历史记录</h3>
+                <div id="historyContent" style="max-height: 400px; overflow-y: auto;">
+                    <p>暂无历史记录</p>
+                </div>
+            </div>
+
+            <div class="tab-content" id="trends" style="display: none;">
+                <h3>心电趋势分析</h3>
+                <div class="chart-row">
+                    <div class="chart-half" id="heartRateTrend"></div>
+                    <div class="chart-half" id="predictionDistribution"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 统一的心拍类型名称
+        var BEAT_TYPE_NAMES = ['正常心拍', '室性早搏', '房性早搏'];
+        var REPORT_TYPE_NAMES = ['正常窦性心律', '室性早搏', '房性早搏'];
+
+        // 初始化ECharts实例
+        var ecgChart = echarts.init(document.getElementById('ecgChart'), null, {renderer: 'canvas'});
+        var heartRateTrendChart = null;
+        var predictionDistributionChart = null;
+
+        // 生成示例ECG信号
+        function generateSampleECG() {
+            var fs = 360;
+            var duration = 10;
+            var numSamples = fs * duration;
+            var t = [];
+            var ecgData = [];
+
+            var seed = Date.now();
+            window.ecgSeed = seed;
+
+            var randomPhase = (seed % 1000) / 1000 * Math.PI * 2;
+            var randomNoise = 0.05 + (seed % 100) / 100 * 0.15;
+            var randomHeartRate = 60 + (seed % 30);
+            var randomQRSAmplitude = 0.8 + (seed % 40) / 100;
+            var qrsInterval = fs * (60 / randomHeartRate);
+
+            // 三种类型出现几率一样
+            var random = Math.random();
+            var beatType;
+            if (random < 1/3) {
+                beatType = 0;
+            } else if (random < 2/3) {
+                beatType = 1;
+            } else {
+                beatType = 2;
+            }
+            console.log('Generated beat type:', beatType, BEAT_TYPE_NAMES[beatType]);
+
+            var arrhythmiaPositions = [];
+            if (beatType !== 0) {
+                var numArrhythmias = 3 + (seed % 3);
+                for (var j = 0; j < numArrhythmias; j++) {
+                    var position = Math.floor((j + 1) * (numSamples / (numArrhythmias + 1)));
+                    arrhythmiaPositions.push(position);
+                }
+            }
+
+            for (var i = 0; i < numSamples; i++) {
+                t.push(i / fs);
+                var signal = 0.5 * Math.sin(2 * Math.PI * 1 * (i / fs) + randomPhase);
+                signal += randomNoise * Math.sin(2 * Math.PI * 5 * (i / fs));
+
+                var isArrhythmia = false;
+                var arrhythmiaIndex = -1;
+                for (var j = 0; j < arrhythmiaPositions.length; j++) {
+                    if (Math.abs(i - arrhythmiaPositions[j]) < fs * 0.2) {
+                        isArrhythmia = true;
+                        arrhythmiaIndex = j;
+                        break;
+                    }
+                }
+
+                var addQRS = false;
+                var normalQRS = Math.floor(i / qrsInterval) % 1 === 0;
+
+                if (isArrhythmia) {
+                    addQRS = true;
+                } else if (normalQRS) {
+                    addQRS = true;
+                }
+
+                if (addQRS) {
+                    if (isArrhythmia) {
+                        if (beatType === 1) {
+                            signal += randomQRSAmplitude * 0.8 * Math.exp(-Math.pow((i - arrhythmiaPositions[arrhythmiaIndex]) / (fs * 0.04) - 1, 2));
+                        } else if (beatType === 2) {
+                            signal += randomQRSAmplitude * 2.0 * Math.exp(-Math.pow((i - arrhythmiaPositions[arrhythmiaIndex]) / (fs * 0.12) - 1, 2));
+                        }
+                    } else {
+                        signal += randomQRSAmplitude * Math.exp(-Math.pow((i % qrsInterval) / (fs * 0.05) - 1, 2));
+                    }
+                }
+                ecgData.push(signal);
+            }
+
+            // 降采样
+            var downsampleFactor = 2;
+            var downsampledData = [];
+            for (var i = 0; i < numSamples; i += downsampleFactor) {
+                downsampledData.push([t[i], ecgData[i]]);
+            }
+
+            // 更新ECG图表
+            var option = {
+                title: { text: 'ECG信号', left: 'center' },
+                tooltip: {
+                    trigger: 'axis',
+                    formatter: function(params) {
+                        return '时间: ' + params[0].value[0].toFixed(2) + '秒<br/>振幅: ' + params[0].value[1].toFixed(3) + 'mV';
+                    }
+                },
+                xAxis: { type: 'value', name: '时间 (秒)' },
+                yAxis: { type: 'value', name: '振幅 (mV)' },
+                series: [{
+                    data: downsampledData,
+                    type: 'line',
+                    smooth: true,
+                    lineStyle: { color: '#4CAF50', width: 2 },
+                    symbol: 'none',
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            {offset: 0, color: 'rgba(76, 175, 80, 0.3)'},
+                            {offset: 1, color: 'rgba(76, 175, 80, 0.1)'}
+                        ])
+                    }
+                }]
+            };
+            ecgChart.setOption(option, true);
+
+            // 存储数据
+            window.ecgData = ecgData;
+            window.ecgSeed = seed;
+            window.beatType = beatType;
+
+            // 更新显示
+            document.getElementById('beatTypeText').textContent = BEAT_TYPE_NAMES[beatType];
+            document.getElementById('predictionTypeText').textContent = '点击"分析ECG信号"按钮进行分析';
+            document.getElementById('statsContainer').style.display = 'none';
+            document.getElementById('report').style.display = 'none';
+            document.getElementById('resultText').textContent = '点击"分析心率"按钮开始分析';
+        }
+
+        // 上传文件
+        function uploadFile() {
+            var fileInput = document.getElementById('ecgFile');
+            var file = fileInput.files[0];
+
+            if (!file) {
+                alert('请选择一个文件');
+                return;
+            }
+
+            var formData = new FormData();
+            formData.append('file', file);
+
+            document.getElementById('resultText').textContent = '正在上传文件...';
+
+            fetch('/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    document.getElementById('resultText').innerHTML = '<span class="error">上传失败: ' + data.error + '</span>';
+                } else {
+                    document.getElementById('resultText').innerHTML = '<span class="success">上传成功! ' + data.message + '</span>';
+                }
+            })
+            .catch(error => {
+                document.getElementById('resultText').innerHTML = '<span class="error">上传失败: ' + error.message + '</span>';
+            });
+        }
+
+        // 分析ECG信号
+        function analyzeECG() {
+            if (!window.ecgData) {
+                alert('请先生成示例ECG信号');
+                return;
+            }
+
+            document.getElementById('resultText').innerHTML = '<span class="loading">正在分析，请稍候...</span>';
+
+            fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ecg_signal: window.ecgData })
+            })
+            .then(response => {
+                if (response.status === 503) {
+                    throw new Error('模型正在初始化中，请稍后再试');
+                }
+                if (!response.ok) {
+                    throw new Error('服务器错误: ' + response.status);
+                }
+                return response.json();
+            })
+            .then(data => {
+                if (data.error) {
+                    document.getElementById('resultText').innerHTML = '<span class="error">分析失败: ' + data.error + '</span>';
+                    return;
+                }
+
+                var predictionType = data.prediction;
+                var arrhythmiaType = BEAT_TYPE_NAMES[predictionType];
+                var reportType = REPORT_TYPE_NAMES[predictionType];
+
+                // 构建结果文本
+                var resultText = '<strong>预测结果:</strong> ';
+                if (data.prediction === 0) {
+                    resultText += '<span style="color: green; font-weight: bold;">正常</span>';
+                } else {
+                    resultText += '<span style="color: red; font-weight: bold;">异常</span>';
+                }
+                resultText += '<br><strong>心率失常类型:</strong> ' + arrhythmiaType;
+                resultText += '<br><strong>置信度:</strong> ' + (data.probability * 100).toFixed(2) + '%';
+                if (data.f1_score && data.f1_score > 0) {
+                    resultText += '<br><strong>模型F1分数:</strong> ' + (data.f1_score * 100).toFixed(2) + '%';
+                }
+                resultText += '<br><span style="color: #666;">' + data.message + '</span>';
+                document.getElementById('resultText').innerHTML = resultText;
+
+                // 更新预测的心率类型显示
+                document.getElementById('predictionTypeText').textContent = arrhythmiaType;
+
+                // 显示统计信息
+                document.getElementById('statsContainer').style.display = 'flex';
+
+                // 基于实际信号计算心率和RR间期
+                var fs = 360;
+                var ecgData = window.ecgData;
+                // 简单检测R峰位置
+                var rPeaks = [];
+                var threshold = 0;
+                for (var i = 1; i < ecgData.length - 1; i++) {
+                    if (ecgData[i] > threshold && ecgData[i] > ecgData[i-1] && ecgData[i] > ecgData[i+1]) {
+                        if (rPeaks.length === 0 || (i - rPeaks[rPeaks.length - 1]) > fs * 0.3) {
+                            rPeaks.push(i);
+                        }
+                    }
+                }
+
+                var heartRate, qrsWidth, rrInterval;
+                if (rPeaks.length >= 2) {
+                    var rrIntervals = [];
+                    for (var i = 1; i < rPeaks.length; i++) {
+                        rrIntervals.push((rPeaks[i] - rPeaks[i-1]) / fs);
+                    }
+                    var avgRR = rrIntervals.reduce((a, b) => a + b, 0) / rrIntervals.length;
+                    heartRate = Math.round(60 / avgRR);
+                    rrInterval = avgRR.toFixed(2) + 's';
+                    qrsWidth = '0.08s';
+                } else {
+                    heartRate = 75;
+                    rrInterval = '0.80s';
+                    qrsWidth = '0.08s';
+                }
+
+                document.getElementById('heartRate').textContent = heartRate + ' BPM';
+                document.getElementById('qrsWidth').textContent = qrsWidth;
+                document.getElementById('rrInterval').textContent = rrInterval;
+                document.getElementById('beatType').textContent = arrhythmiaType;
+
+                // 生成综合报告
+                generateReport(data.prediction, data.probability, heartRate, qrsWidth, rrInterval);
+            })
+            .catch(error => {
+                document.getElementById('resultText').innerHTML = '<span class="error">分析失败: ' + error.message + '</span>';
+            });
+        }
+
+        // 生成综合报告
+        function generateReport(prediction, probability, heartRate, qrsWidth, rrInterval) {
+            var reportType = REPORT_TYPE_NAMES[prediction];
+            var reportContent = '';
+
+            reportContent += '<div class="report-item">';
+            reportContent += '<h4>基本信息</h4>';
+            reportContent += '<p>分析时间: ' + new Date().toLocaleString() + '</p>';
+            reportContent += '<p>分析时长: 10秒</p>';
+            reportContent += '</div>';
+
+            reportContent += '<div class="report-item">';
+            reportContent += '<h4>检测结果</h4>';
+            reportContent += '<p>心拍类型: ' + reportType + '</p>';
+            reportContent += '<p>置信度: ' + (probability * 100).toFixed(2) + '%</p>';
+            reportContent += '</div>';
+
+            reportContent += '<div class="report-item">';
+            reportContent += '<h4>关键特征</h4>';
+            reportContent += '<p>心率: ' + heartRate + ' BPM</p>';
+            reportContent += '<p>QRS宽度: ' + qrsWidth + '</p>';
+            reportContent += '<p>RR间期: ' + rrInterval + '</p>';
+            reportContent += '</div>';
+
+            reportContent += '<div class="report-item">';
+            reportContent += '<h4>健康建议</h4>';
+            if (prediction === 0) {
+                reportContent += '<p>您的心电图显示正常，建议保持健康的生活方式。</p>';
+                reportContent += '<p>建议：定期体检，保持规律作息，适量运动。</p>';
+            } else if (prediction === 1) {
+                reportContent += '<p>您的心电图显示室性早搏，建议咨询医生。</p>';
+                reportContent += '<p>建议：避免过度劳累，减少咖啡因摄入，定期复查。</p>';
+            } else if (prediction === 2) {
+                reportContent += '<p>您的心电图显示房性早搏，建议咨询医生。</p>';
+                reportContent += '<p>建议：保持情绪稳定，避免压力过大，定期复查。</p>';
+            }
+            reportContent += '</div>';
+
+            document.getElementById('reportContent').innerHTML = reportContent;
+            document.getElementById('report').style.display = 'block';
+        }
+
+        // 标签页切换（通过按钮元素）
+        function switchTab(btnElement) {
+            var tabId = btnElement.getAttribute('data-tab');
+
+            // 隐藏所有标签内容
+            var tabContents = document.getElementsByClassName('tab-content');
+            for (var i = 0; i < tabContents.length; i++) {
+                tabContents[i].style.display = 'none';
+            }
+
+            // 移除所有标签按钮的active类
+            var tabBtns = document.getElementsByClassName('tab-btn');
+            for (var i = 0; i < tabBtns.length; i++) {
+                tabBtns[i].classList.remove('active');
+            }
+
+            // 显示选中的标签内容
+            document.getElementById(tabId).style.display = 'block';
+
+            // 添加active类到选中的标签按钮
+            btnElement.classList.add('active');
+
+            // 如果切换到趋势分析标签，加载趋势数据
+            if (tabId === 'trends') {
+                loadTrends();
+            }
+        }
+
+        // 通过ID切换标签（用于外部调用）
+        function switchToTab(tabId) {
+            var tabBtns = document.getElementsByClassName('tab-btn');
+            for (var i = 0; i < tabBtns.length; i++) {
+                if (tabBtns[i].getAttribute('data-tab') === tabId) {
+                    switchTab(tabBtns[i]);
+                    break;
+                }
+            }
+        }
+
+        // 加载历史记录
+        function loadHistory() {
+            switchToTab('history');
+            document.getElementById('historyContent').innerHTML = '<p class="loading">加载中...</p>';
+
+            fetch('/api/history')
+            .then(response => response.json())
+            .then(data => {
+                var history = data.history;
+                var historyContent = document.getElementById('historyContent');
+
+                if (history.length === 0) {
+                    historyContent.innerHTML = '<p>暂无历史记录</p>';
+                    return;
+                }
+
+                var table = '<table style="width: 100%; border-collapse: collapse;">';
+                table += '<tr style="background-color: #f2f2f2;">';
+                table += '<th style="border: 1px solid #ddd; padding: 8px; text-align: left;">时间</th>';
+                table += '<th style="border: 1px solid #ddd; padding: 8px; text-align: left;">心拍类型</th>';
+                table += '<th style="border: 1px solid #ddd; padding: 8px; text-align: left;">置信度</th>';
+                table += '<th style="border: 1px solid #ddd; padding: 8px; text-align: left;">心率</th>';
+                table += '<th style="border: 1px solid #ddd; padding: 8px; text-align: left;">QRS宽度</th>';
+                table += '<th style="border: 1px solid #ddd; padding: 8px; text-align: left;">RR间期</th>';
+                table += '</tr>';
+
+                history.forEach(function(record) {
+                    try {
+                        var date = new Date(record.timestamp);
+                        var formattedDate = date.toLocaleString();
+                        var arrhythmiaType = BEAT_TYPE_NAMES[record.prediction] || '未知';
+                        var confidence = ((record.probability || 0) * 100).toFixed(2) + '%';
+                        var heartRate = record.heart_rate || 0;
+                        var qrsWidth = record.qrs_width || 0;
+                        var rrInterval = record.rr_interval || 0;
+
+                        table += '<tr>';
+                        table += '<td style="border: 1px solid #ddd; padding: 8px;">' + formattedDate + '</td>';
+                        table += '<td style="border: 1px solid #ddd; padding: 8px;">' + arrhythmiaType + '</td>';
+                        table += '<td style="border: 1px solid #ddd; padding: 8px;">' + confidence + '</td>';
+                        table += '<td style="border: 1px solid #ddd; padding: 8px;">' + heartRate + ' BPM</td>';
+                        table += '<td style="border: 1px solid #ddd; padding: 8px;">' + qrsWidth + 's</td>';
+                        table += '<td style="border: 1px solid #ddd; padding: 8px;">' + rrInterval + 's</td>';
+                        table += '</tr>';
+                    } catch (e) {
+                        console.error('处理历史记录时出错:', e, record);
+                    }
+                });
+
+                table += '</table>';
+                historyContent.innerHTML = table;
+            })
+            .catch(error => {
+                document.getElementById('historyContent').innerHTML = '<p class="error">加载失败: ' + error.message + '</p>';
+            });
+        }
+
+        // 加载趋势分析
+        function loadTrends() {
+            // 确保图表容器可见后再初始化
+            document.getElementById('trends').style.display = 'block';
+            
+            // 初始化图表（如果未初始化）
+            if (!heartRateTrendChart) {
+                heartRateTrendChart = echarts.init(document.getElementById('heartRateTrend'));
+            }
+            if (!predictionDistributionChart) {
+                predictionDistributionChart = echarts.init(document.getElementById('predictionDistribution'));
+            }
+            
+            heartRateTrendChart.setOption({title: {text: '加载中...'}});
+            predictionDistributionChart.setOption({title: {text: '加载中...'}});
+
+            fetch('/api/trends')
+            .then(response => response.json())
+            .then(data => {
+                var heartRateTrend = data.heart_rate_trend;
+                var heartRateData = heartRateTrend.map(item => {
+                    var date = new Date(item.timestamp);
+                    return [date.toLocaleString(), item.value];
+                });
+
+                heartRateTrendChart.setOption({
+                    title: { text: '心率趋势', left: 'center' },
+                    tooltip: { trigger: 'axis' },
+                    xAxis: {
+                        type: 'category',
+                        data: heartRateData.map(item => item[0]),
+                        axisLabel: { rotate: 45 }
+                    },
+                    yAxis: { type: 'value', name: '心率 (BPM)' },
+                    series: [{
+                        data: heartRateData.map(item => item[1]),
+                        type: 'line',
+                        smooth: true,
+                        lineStyle: { color: '#4CAF50' },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                {offset: 0, color: 'rgba(76, 175, 80, 0.3)'},
+                                {offset: 1, color: 'rgba(76, 175, 80, 0.1)'}
+                            ])
+                        }
+                    }]
+                });
+
+                var predictionDistribution = data.prediction_distribution;
+                predictionDistributionChart.setOption({
+                    title: { text: '心拍类型分布', left: 'center' },
+                    tooltip: {
+                        trigger: 'item',
+                        formatter: '{a} <br/>{b}: {c}% ({d}%)'
+                    },
+                    legend: { orient: 'vertical', left: 'left' },
+                    series: [{
+                        name: '心拍类型',
+                        type: 'pie',
+                        radius: '50%',
+                        data: [
+                            {value: predictionDistribution.normal, name: '正常'},
+                            {value: predictionDistribution.pvc, name: '室早'},
+                            {value: predictionDistribution.pac, name: '房早'}
+                        ],
+                        emphasis: {
+                            itemStyle: {
+                                shadowBlur: 10,
+                                shadowOffsetX: 0,
+                                shadowColor: 'rgba(0, 0, 0, 0.5)'
+                            }
+                        }
+                    }]
+                });
+            })
+            .catch(error => {
+                heartRateTrendChart.setOption({title: {text: '加载失败'}});
+                predictionDistributionChart.setOption({title: {text: '加载失败'}});
+            });
+        }
+
+        // 响应式调整
+        window.addEventListener('resize', function() {
+            ecgChart.resize();
+            if (heartRateTrendChart) heartRateTrendChart.resize();
+            if (predictionDistributionChart) predictionDistributionChart.resize();
+        });
+
+        // 初始化生成示例ECG
+        generateSampleECG();
+    </script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+
+# 虚拟环境
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+
+# MIT-BIH 数据集（公开数据集，无需上传）
+data/database/
+
+# 训练好的模型文件（太大，按需下载或重新训练）
+models/saved/
+
+# 生成的报告和图表
+results/reports/
+results/figures/
+
+# Claude
+.claude/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# 环境变量
+.env
+
+# 运行时生成文件
+ecg_history.json
+src/app/ecg_history.json
+model_evaluation_results.md
+src/model_evaluation_results.md
+imbalance_comparison.md
+test_signal.txt
+plan.md
